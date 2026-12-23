@@ -92,6 +92,10 @@ The mod is written to `build/dist/dinput8.dll`. The tests use a stand-in program
 
 Technical details, the evidence behind the fix and the open work are in [AGENTS.md](AGENTS.md).
 
+## License
+
+Copyright 2026 gwennocas. Licensed under the [Apache License 2.0](LICENSE). This covers the CoreUnpin code only, not Elden Ring or the third-party code below.
+
 ## Third-party code
 
 Dear ImGui and RCAS from AMD FidelityFX Super Resolution 1, both under the MIT License. Ship [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) with any distributed binary.

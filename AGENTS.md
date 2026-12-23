@@ -15,6 +15,7 @@ Reduce severe stutter in Elden Ring first, then improve P99 frame time, then ave
 - Never select workers by name alone. Never reuse thread IDs between runs.
 - Do not remove or shorten the game's locks, waits or simulation updates.
 - Do not close the user's game by force. Ask them to exit from the menu.
+- Do not copy code from GPL projects such as OptiScaler: it would conflict with releasing this under Apache 2.0. Record the license of anything added in `THIRD_PARTY_LICENSES.txt`.
 - No personal data, absolute local paths or logs from someone's machine in commits.
 
 ## Files
@@ -26,7 +27,8 @@ Reduce severe stutter in Elden Ring first, then improve P99 frame time, then ave
 | `fake_game.cpp` | Stand-in for the game and the automated tests |
 | `CMakeLists.txt` | Builds `dist/dinput8.dll` (release), `test/dinput8.dll` (built with `TESTING`) and `fake_game` |
 | `mingw-w64.cmake` | Toolchain file for cross-compiling on Linux. Never tried yet. |
-| `THIRD_PARTY_LICENSES.txt` | Must ship with every binary |
+| `LICENSE` | Apache License 2.0, for the CoreUnpin code. Must ship with every binary. |
+| `THIRD_PARTY_LICENSES.txt` | MIT notices of Dear ImGui and RCAS. Must ship with every binary. |
 
 ## Facts about the game
 
@@ -128,7 +130,7 @@ The three tests can run in parallel and take about 13 s. They open an off-screen
 
 `fake_game` saves `*.bmp` frames in `build/run_*`. Look at them after any visual change. The tests expect a CPU with 8 logical processors to exercise the fix itself.
 
-Before a release: all tests pass, `dist/dinput8.dll` stays inactive in another executable (the log says `Unsupported executable`), and the binary contains no local paths. Ship `dinput8.dll`, `README.md` and `THIRD_PARTY_LICENSES.txt`.
+Before a release: all tests pass, `dist/dinput8.dll` stays inactive in another executable (the log says `Unsupported executable`), and the binary contains no local paths. Ship `dinput8.dll`, `README.md`, `LICENSE` and `THIRD_PARTY_LICENSES.txt`.
 
 The tests do not replace the game. After installing, check the log for `Affinity fix ON` and `Overlay attached`, and ask the user to confirm the counter, animation, physics and sound.
 
