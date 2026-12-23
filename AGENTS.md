@@ -2,6 +2,30 @@
 
 Everything an agent needs to continue CoreUnpin without the original conversation. Read [README.md](README.md) first for what the user sees.
 
+## Continue here
+
+**State on 2026-12-23, v0.2.0.** Everything below is finished, tested with `fake_game`, and confirmed by the maintainer in the real game on Windows: affinity fix, FPS counter, keyboard menu, FSR 1 sharpening and FPS limit. The Iosevka font was only seen in `fake_game` captures. Nothing is half done.
+
+**What is not known:** whether the affinity fix really reduces stutter, and whether anything works on Linux.
+
+Before changing anything:
+
+1. Read this file, then `git log --oneline` and the [releases](https://github.com/gwennocas/CoreUnpin/releases), in case this section is out of date.
+2. Build and run the three tests ([commands](README.md#build-and-test)). They must pass before you start.
+3. Ask the maintainer which step below to take, unless they already said. Do not start several at once.
+
+Next steps, in order of value:
+
+| # | Step | Needs | Done when |
+|---|---|---|---|
+| 1 | Prove or refute the affinity fix with the [A/B test](#the-ab-test-that-is-still-missing) | The maintainer playing the route, PresentMon | The result, good or bad, is in the README and in this file |
+| 2 | Test on Linux: cross-compile, run `fake_game` under Wine, then the real game in Proton ([details](#linux-status)) | A Linux machine, or CI for the Wine part | The README status table says what was run and what happened |
+| 3 | Check physics and animation above 60 FPS: falls, dodges, enemies, elevators | The maintainer playing at 90 and 165 | Findings are in the README |
+| 4 | Measure the GPU cost of sharpening at 1440p | Real game, same spot, off and 100% | The cost in ms is in the README |
+| 5 | Add one item from [Ideas not implemented](#ideas-not-implemented) | Step 1 finished, so that the effects are not mixed | It has its own switch, test and A/B result |
+
+When you finish: update this section and the README status table, run the tests, commit, and publish only if the maintainer asks. The maintainer speaks Brazilian Portuguese: reply in it, but keep the repository in English. Prefer the smallest change that works.
+
 ## Goal and priorities
 
 Reduce severe stutter in Elden Ring first, then improve P99 frame time, then average FPS. Do not lower visual quality and do not alter the simulation. Target platforms: Windows, and Linux through Proton/Wine. Everything in the repository is written in English.
@@ -23,12 +47,13 @@ Reduce severe stutter in Elden Ring first, then improve P99 frame time, then ave
 | File | Purpose |
 |---|---|
 | `core_unpin.cpp` | The whole mod: DLL proxy, affinity fix, overlay, DXGI hooks, control thread |
+| `iosevka.h` | Iosevka Fixed Medium, printable ASCII only. To use another character in the overlay, rebuild it from the official TTF with `fontTools.subset`. |
 | `rcas.h` | HLSL of the RCAS sharpening pass, reduced from AMD FSR 1 |
 | `fake_game.cpp` | Stand-in for the game and the automated tests |
 | `CMakeLists.txt` | Builds `dist/dinput8.dll` (release), `test/dinput8.dll` (built with `TESTING`) and `fake_game` |
 | `mingw-w64.cmake` | Toolchain file for cross-compiling on Linux. Never tried yet. |
 | `LICENSE` | Apache License 2.0, for the CoreUnpin code. Must ship with every binary. |
-| `THIRD_PARTY_LICENSES.txt` | MIT notices of Dear ImGui and RCAS. Must ship with every binary. |
+| `THIRD_PARTY_LICENSES.txt` | Notices of Dear ImGui, RCAS and Iosevka. Must ship with every binary. |
 
 ## Facts about the game
 
@@ -117,7 +142,7 @@ Confounders: trace recording ran during the run without the fix, and the scene, 
 - Do not wait for the GPU on the present thread, except when the queue, format or size changes. If all 8 slots are busy, the overlay skips that frame.
 - Every glyph is baked on the first frame. A new glyph later would upload a texture and stall the game.
 - RCAS needs 0-1 perceptual colour, so it is limited to 8-bit and 10-bit UNORM back buffers.
-- Hotkeys use `RegisterHotKey`. The menu ignores the mouse because the game would also turn the camera.
+- Hotkeys use `RegisterHotKey`. If another program holds one, it does nothing and the log says which. The menu ignores the mouse because the game would also turn the camera.
 - `GetThreadDescription` can return a positive success code (`0x10000000` was seen). Test with `SUCCEEDED`, never `== S_OK`.
 
 **Files written at run time**, next to the DLL: `core_unpin.log` and `core_unpin.ini` (`Counter`, `Sharpness`, `FpsLimit`). The affinity fix always starts on, so a forgotten setting cannot spoil a comparison.

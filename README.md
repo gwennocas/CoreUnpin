@@ -26,7 +26,7 @@ It does not change graphics settings, thread priorities or game files. It change
 | | |
 |---|---|
 | Windows, stand-in program (`fake_game`) | Tested |
-| Windows, real game | Affinity fix, counter, menu and sharpening work (2026-12-23), no long session yet. FPS limit not tried yet. |
+| Windows, real game | Affinity fix, counter, menu, sharpening and FPS limit work (2026-12-23). No long session yet, and physics above 60 FPS were not examined. |
 | Linux, Proton/Wine | Not tested yet. Only checked against the Wine and DXVK source code. |
 | Performance gain | Not proven. No controlled A/B comparison has been completed. |
 
@@ -101,4 +101,4 @@ Copyright 2026 gwennocas. Licensed under the [Apache License 2.0](LICENSE). This
 
 ## Third-party code
 
-Dear ImGui and RCAS from AMD FidelityFX Super Resolution 1, both under the MIT License. Ship [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) with any distributed binary.
+Dear ImGui and RCAS from AMD FidelityFX Super Resolution 1, both under the MIT License, and the Iosevka font under the SIL Open Font License 1.1. Ship [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) with any distributed binary.

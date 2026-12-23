@@ -18,6 +18,7 @@
 #include <vector>
 #include "imgui.h"
 #include "imgui_impl_dx12.h"
+#include "iosevka.h"
 #include "rcas.h"
 
 using Microsoft::WRL::ComPtr;
@@ -281,6 +282,9 @@ bool Setup(ID3D12CommandQueue* queue, DXGI_FORMAT format) {
 
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
+    ImFontConfig font;
+    font.FontDataOwnedByAtlas = false;
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kIosevka), sizeof kIosevka, 0, &font);
     ImGui_ImplDX12_InitInfo info;
     info.Device = o.device.Get();
     info.CommandQueue = queue;
@@ -352,7 +356,7 @@ void BuildText(UINT width, UINT height) {
         fps = ms > 0 ? 1000 / ms : 0;
     }
     auto& o = O();
-    const float scale = std::max(1.0f, height / 1080.0f), sizes[2] = {34 * scale, 16 * scale};
+    const float scale = std::max(1.0f, height / 1080.0f), sizes[2] = {40 * scale, 20 * scale};
     ImGui::GetIO().DisplaySize = {float(width), float(height)};
     ImGui_ImplDX12_NewFrame();
     ImGui::NewFrame();
