@@ -5,8 +5,9 @@ A small `dinput8.dll` mod for Elden Ring, for Windows and for Linux through Prot
 - **Affinity fix.** The game creates job worker threads named `EzWorkPool_HIGHEST_*`. On CPUs with 4 cores and 8 threads, three workers of one pool are pinned to logical CPU 0, where they can wait behind the main thread while other CPUs are idle. The mod lets those three run on any CPU.
 - **FPS counter.** Drawn with Dear ImGui inside the game's own D3D12 frame: FPS and frame time over the last second, plus the worst frame of the last 10 seconds.
 - **Sharpening (optional, off by default).** RCAS, the sharpening pass of AMD FSR 1, applied to the finished frame. It does not raise FPS, it costs some GPU time, and it also sharpens the HUD. This is not FSR upscaling or frame generation.
+- **FPS limit (optional, 60 by default).** Raises the game's built-in 60 FPS limit to 75, 90, 120, 144, 165 or 240. It only helps where the PC can already hold 60. Use borderless window: in exclusive fullscreen the game forces the monitor to 60 Hz. The effect of more than 60 FPS on physics and animation has not been checked.
 
-It does not change graphics settings, thread priorities, game files, or the game's code and data in memory. It does change the affinity of three threads and hook DXGI methods.
+It does not change graphics settings, thread priorities or game files. It changes the affinity of three threads and hooks DXGI methods. Raising the FPS limit replaces one number in the game's code in memory; at 60 the original number is in place.
 
 > **Offline only.** Never use it with Easy Anti-Cheat running or while online.
 
@@ -17,6 +18,7 @@ It does not change graphics settings, thread priorities, game files, or the game
 | Game | 2.7.2.0 only. On any other version the whole mod stays inactive. |
 | Affinity fix | CPUs with 8 logical processors and the known worker layout. Otherwise the counter shows `FIX N/A` and no thread is touched. |
 | FPS counter and menu | Any CPU |
+| FPS limit | Game 2.7.2.0. Shows `N/A` if the code is not as expected or another mod changed it. |
 | Sharpening | 8-bit and 10-bit back buffers. Shows `N/A` with floating-point HDR. |
 
 ## Status
@@ -24,7 +26,7 @@ It does not change graphics settings, thread priorities, game files, or the game
 | | |
 |---|---|
 | Windows, stand-in program (`fake_game`) | Tested |
-| Windows, real game | Affinity fix and counter work (2026-12-23), no long session yet. Menu and sharpening not tried yet. |
+| Windows, real game | Affinity fix, counter, menu and sharpening work (2026-12-23), no long session yet. FPS limit not tried yet. |
 | Linux, Proton/Wine | Not tested yet. Only checked against the Wine and DXVK source code. |
 | Performance gain | Not proven. No controlled A/B comparison has been completed. |
 
@@ -49,9 +51,10 @@ To uninstall, close the game and delete `dinput8.dll`, `core_unpin.ini` and `cor
 | Ctrl+F11 | Open or close the menu |
 | Ctrl+F9 | Turn the affinity fix on or off |
 | Ctrl+F10 | Show or hide the counter |
+| Ctrl+F6 | Next FPS limit: 60, 75, 90, 120, 144, 165, 240, then back to 60 |
 | Ctrl+F7 / Ctrl+F8 | Less / more sharpening, in steps of 10% |
 
-The menu shows the current state and these keys. It does not use the mouse, because that would also turn the game camera. The counter and sharpening settings are saved in `core_unpin.ini`; the affinity fix always starts on.
+The menu shows the current state and these keys. It does not use the mouse, because that would also turn the game camera. The counter, FPS limit and sharpening settings are saved in `core_unpin.ini`; the affinity fix always starts on.
 
 ## Status text
 

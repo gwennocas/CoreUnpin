@@ -32,7 +32,7 @@ Reduce severe stutter in Elden Ring first, then improve P99 frame time, then ave
 
 ## Facts about the game
 
-Build 2.7.2.0. SHA-256 of `eldenring.exe`: `F9118FEA2CFD8FA3901E8060BFADB1552CB2471771DED8A5B662C4E298FFB328`. The mod identifies it in memory by PE `TimeDateStamp` `0x6aabf7e7` and `CheckSum` `0x52f834f`. The addresses below are RVAs (image base `0x140000000`) and are valid for this build only. The mod does not use any of them.
+Build 2.7.2.0. SHA-256 of `eldenring.exe`: `F9118FEA2CFD8FA3901E8060BFADB1552CB2471771DED8A5B662C4E298FFB328`. The mod identifies it in memory by PE `TimeDateStamp` `0x6aabf7e7` and `CheckSum` `0x52f834f`. The addresses below are RVAs (image base `0x140000000`) and are valid for this build only. The mod uses only the FPS limit address.
 
 - The executable imports `DirectInput8Create` from `DINPUT8.dll` (and nothing else from it), `CreateDXGIFactory` and `CreateDXGIFactory1` from `dxgi.dll`, and D3D12 from `d3d12.dll`. This is why a `dinput8.dll` proxy with one export is enough.
 - The game sometimes pins its whole process to CPU 0 for a moment at startup, to run `cpuid`. Wait until the process mask is back to `0xFF` before judging thread masks.
@@ -54,6 +54,12 @@ The mod changes only threads 0, 4 and 5 of the target pool, from `0x01` to `0xFF
 **Consequences for other CPUs.** With more than 4 physical cores this `or` is not applied, so this exact problem should not exist there (inferred from the code, not tested). A 4-core/4-thread CPU should also take the same branch, but its masks were never observed, so the mod does not support it.
 
 Threads 0, 4 and 5 have mask `0x01` in all three pools. Only the masks of threads 1-3 identify the pool, and only creation order links 0, 4 and 5 to it. That is why `FindWorkers` requires exactly 18 threads, strictly increasing creation times, index order 0-5 inside each block and three distinct layouts. Do not relax this without new evidence.
+
+### The 60 FPS limit
+
+At `E860AD` the game runs `mov dword ptr [rbx+1Ch], 3C888889h` (1/60 s), bytes `C7 43 1C 89 88 88 3C EB 6D 89 73 18`. The option swaps only the 4-byte number at `E860B0`. It checks the surrounding bytes first, and refuses if the number is not the one it last saw. EldenRingFpsUnlockAndMore and er-patcher change the same instruction; no code was copied from them.
+
+In exclusive fullscreen the game also forces 60 Hz: at `19F0F17` it writes `3Ch` as the refresh rate on each resolution change. The mod does not touch this, so borderless window is required above 60.
 
 ## Evidence for the fix
 
@@ -114,7 +120,7 @@ Confounders: trace recording ran during the run without the fix, and the scene, 
 - Hotkeys use `RegisterHotKey`. The menu ignores the mouse because the game would also turn the camera.
 - `GetThreadDescription` can return a positive success code (`0x10000000` was seen). Test with `SUCCEEDED`, never `== S_OK`.
 
-**Files written at run time**, next to the DLL: `core_unpin.log` and `core_unpin.ini` (`Counter`, `Sharpness`). The affinity fix always starts on, so a forgotten setting cannot spoil a comparison.
+**Files written at run time**, next to the DLL: `core_unpin.log` and `core_unpin.ini` (`Counter`, `Sharpness`, `FpsLimit`). The affinity fix always starts on, so a forgotten setting cannot spoil a comparison.
 
 ## Build, test, release
 
@@ -124,8 +130,8 @@ The three tests can run in parallel and take about 13 s. They open an off-screen
 
 | Test | Checks |
 |---|---|
-| `normal` | Fix applied to exactly three threads, toggled off and on; counter, menu keys, saved settings, sharpening, back buffer format change |
-| `unknown` | One wrong mask: no thread may change; the overlay still works |
+| `normal` | Fix applied to exactly three threads, toggled off and on; counter, menu keys, saved settings, FPS limit, sharpening, back buffer format change |
+| `unknown` | One wrong mask: no thread may change; the overlay still works; an FPS limit set by another mod is left alone |
 | `plain` | No mod present: the stand-in itself is sound |
 
 `fake_game` saves `*.bmp` frames in `build/run_*`. Look at them after any visual change. The tests expect a CPU with 8 logical processors to exercise the fix itself.

@@ -1,7 +1,8 @@
 // CoreUnpin: dinput8.dll proxy for Elden Ring, on Windows and on Linux through Proton/Wine.
 // Lets three HIGHEST job workers leave logical CPU 0. Draws an FPS counter, a menu and optional FSR 1 sharpening
 // inside the game's own frame.
-// It never patches the game's code or data: it changes thread affinity and hooks DXGI method tables.
+// It changes thread affinity and hooks DXGI method tables. The game's own code is only touched by the FPS limit option,
+// which is off by default and replaces one number in memory.
 #include <windows.h>
 #include <tlhelp32.h>
 #include <d3d12.h>
@@ -11,6 +12,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 #include "imgui.h"
@@ -24,6 +27,7 @@ HMODULE g_self;
 std::atomic<const char*> g_status{"FIX ..."};
 std::atomic<bool> g_visible{true}, g_menu{false}, g_canSharpen{false};
 std::atomic<int> g_sharpness{0}; // percent, 0 = off
+std::atomic<int> g_fpsLimit{60}; // 60 = the game's own limit, 0 = option unavailable
 
 std::wstring Beside(const wchar_t* name) { // files live next to the DLL
     wchar_t path[MAX_PATH]{};
@@ -132,6 +136,40 @@ bool FindWorkers() {
         h = nullptr;
     }
     return false;
+}
+
+// ---------------------------------------------------------------- FPS limit
+// The game stores its target frame time with "mov dword ptr [rbx+1Ch], 1/60". Only that number is replaced.
+constexpr int kLimits[] = {60, 75, 90, 120, 144, 165, 240};
+
+BYTE* LimitCode() {
+#ifdef TESTING
+    auto* fake = reinterpret_cast<BYTE*>(GetProcAddress(GetModuleHandleW(nullptr), "fake_limit_code"));
+    return fake ? fake + 1 : nullptr;
+#else
+    return reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr)) + 0xe860ad;
+#endif
+}
+bool SetFpsLimit(int fps) {
+    static bool known = false;
+    static LONG current = 0x3c888889; // 1/60 as the game wrote it
+    constexpr BYTE original[] = {0xc7, 0x43, 0x1c, 0x89, 0x88, 0x88, 0x3c, 0xeb, 0x6d, 0x89, 0x73, 0x18};
+    BYTE* code = LimitCode();
+    if (!code || (!known && std::memcmp(code, original, sizeof original))) return false;
+    known = true;
+    auto* number = reinterpret_cast<volatile LONG*>(code + 3); // 4-byte aligned, so the swap is atomic for the game
+    LONG wanted = 0x3c888889;
+    const float seconds = 1.0f / fps;
+    if (fps != 60) std::memcpy(&wanted, &seconds, sizeof wanted);
+    if (*number != current) return false; // another mod owns it
+    if (wanted == current) return true;
+    DWORD protection, unused;
+    if (!VirtualProtect(code + 3, 4, PAGE_EXECUTE_READWRITE, &protection)) return false;
+    const bool ok = InterlockedCompareExchange(number, wanted, current) == current;
+    VirtualProtect(code + 3, 4, protection, &unused);
+    FlushInstructionCache(GetCurrentProcess(), code, sizeof original);
+    if (ok) current = wanted;
+    return ok;
 }
 
 // ---------------------------------------------------------------- overlay (game's present thread only)
@@ -341,6 +379,10 @@ void BuildText(UINT width, UINT height) {
         ImGui::Separator();
         ImGui::Text("%-16s %-6s %s", "Affinity fix", g_status.load() + 4, "Ctrl+F9");
         ImGui::Text("%-16s %-6s %s", "FPS counter", g_visible ? "ON" : "OFF", "Ctrl+F10");
+        char limit[16];
+        if (g_fpsLimit) snprintf(limit, sizeof limit, "%d", g_fpsLimit.load());
+        else snprintf(limit, sizeof limit, "N/A");
+        ImGui::Text("%-16s %-6s %s", "FPS limit", limit, "Ctrl+F6");
         ImGui::Text("%-16s %-6s %s", "FSR 1 sharpness", sharp, "Ctrl+F7 -  Ctrl+F8 +");
         ImGui::Text("%-16s %-6s %s", "Close menu", "", "Ctrl+F11");
         ImGui::PopFont();
@@ -495,10 +537,18 @@ DWORD WINAPI Main(void*) {
         !Hook(factory.Get(), 15, &HookedCreateForHwnd, g_createForHwnd))
         Log("Overlay unavailable: could not hook DXGI");
     factory.Reset();
-    enum { kFix = 1, kCounter, kMenu, kLess, kMore };
-    for (auto [id, key] : {std::pair<int, UINT>{kFix, VK_F9}, {kCounter, VK_F10}, {kMenu, VK_F11}, {kLess, VK_F7}, {kMore, VK_F8}})
+    enum { kFix = 1, kCounter, kMenu, kLess, kMore, kLimit };
+    for (auto [id, key] : {std::pair<int, UINT>{kFix, VK_F9}, {kCounter, VK_F10}, {kMenu, VK_F11}, {kLess, VK_F7}, {kMore, VK_F8}, {kLimit, VK_F6}})
         if (!RegisterHotKey(nullptr, id, MOD_CONTROL | MOD_NOREPEAT, key))
             Log("Ctrl+F" + std::to_string(key - VK_F1 + 1) + " is taken by another program");
+
+    auto applyLimit = [](int fps) {
+        const bool ok = SetFpsLimit(fps);
+        g_fpsLimit = ok ? fps : 0;
+        Log(ok ? "FPS limit " + std::to_string(fps) : "FPS limit unavailable: unexpected bytes in the game's code, nothing changed");
+    };
+    const int saved = int(GetPrivateProfileIntW(L"CoreUnpin", L"FpsLimit", 60, ini.c_str()));
+    applyLimit(std::find(std::begin(kLimits), std::end(kLimits), saved) != std::end(kLimits) ? saved : 60);
 
     enum { Waiting, Ready, Stopped } state = Waiting;
     bool on = false;
@@ -522,6 +572,10 @@ DWORD WINAPI Main(void*) {
             } else if (m.wParam == kLess || m.wParam == kMore) {
                 g_sharpness = std::clamp(g_sharpness + (m.wParam == kMore ? 10 : -10), 0, 100);
                 WritePrivateProfileStringW(L"CoreUnpin", L"Sharpness", std::to_wstring(g_sharpness).c_str(), ini.c_str());
+            } else if (m.wParam == kLimit && g_fpsLimit) {
+                auto* next = std::upper_bound(std::begin(kLimits), std::end(kLimits), g_fpsLimit.load());
+                applyLimit(next == std::end(kLimits) ? 60 : *next);
+                if (g_fpsLimit) WritePrivateProfileStringW(L"CoreUnpin", L"FpsLimit", std::to_wstring(g_fpsLimit).c_str(), ini.c_str());
             } else if (m.wParam == kFix && state == Ready) {
                 if (SwapAll(on ? kFree : kPinned, on ? kPinned : kFree)) {
                     on = !on;

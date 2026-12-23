@@ -8,11 +8,17 @@
 #include <wrl/client.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 using Microsoft::WRL::ComPtr;
 #define HR(x) do { HRESULT hr_ = (x); if (FAILED(hr_)) { printf("FAILED %s %08lX\n", #x, (unsigned long)hr_); return 1; } } while (0)
 
+// Same bytes as the game's frame limit, in read-only memory. One byte of padding gives the number the game's alignment.
+extern "C" __declspec(dllexport) alignas(4) const volatile unsigned char fake_limit_code[16] = {
+    0xcc, 0xc7, 0x43, 0x1c, 0x89, 0x88, 0x88, 0x3c, 0xeb, 0x6d, 0x89, 0x73, 0x18};
+LONG LimitBits() { return *reinterpret_cast<const volatile LONG*>(fake_limit_code + 4); }
+LONG Bits(float f) { LONG l; memcpy(&l, &f, 4); return l; }
 int g_failures = 0;
 void Check(bool ok, const char* what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); g_failures += !ok; }
 
@@ -165,10 +171,22 @@ int main(int argc, char** argv) {
         r.Clear();
         DXGI_PRESENT_PARAMETERS pp{};
         HR(frames & 1 ? r.chain->Present(0, 0) : r.chain->Present1(0, 0, &pp)); // both paths, alternating
-        if (step == 0 && t > 4) { Check(fixed(expect), "masks after start"); Check((r.Shot("1_start.bmp") > 200) == mod, "counter drawn in the frame"); Check(r.Red(500) == r.Red(550), "no sharpening by default"); PressHotkey(1); ++step; }
+        if (step == 0 && t > 4) { Check(fixed(expect), "masks after start"); Check((r.Shot("1_start.bmp") > 200) == mod, "counter drawn in the frame"); Check(r.Red(500) == r.Red(550), "no sharpening by default"); PressHotkey(1);
+            Check(LimitBits() == 0x3c888889, "FPS limit untouched by default");
+            if (unknown) { // another mod changed the limit first
+                DWORD old;
+                VirtualProtect(const_cast<unsigned char*>(fake_limit_code), 16, PAGE_READWRITE, &old);
+                *reinterpret_cast<LONG*>(const_cast<unsigned char*>(fake_limit_code) + 4) = Bits(1.0f / 30);
+                VirtualProtect(const_cast<unsigned char*>(fake_limit_code), 16, old, &old);
+            }
+            PressHotkey(6); ++step; }
         else if (step == 1 && t > 5) { Check(fixed(false), "Ctrl+F9 restores the masks"); r.Shot("2_off.bmp"); PressHotkey(1); PressHotkey(2); ++step; }
-        else if (step == 2 && t > 6) { Check(fixed(expect), "Ctrl+F9 applies them again"); Check(r.Shot("3_hidden.bmp") == 0, "Ctrl+F10 hides the counter"); PressHotkey(2); ++step; }
-        else if (step == 3 && t > 7) { r.Idle(); HR(r.chain->ResizeBuffers(3, W, H, DXGI_FORMAT_R10G10B10A2_UNORM, 0)); puts("ok   ResizeBuffers to 10-bit"); Sleep(150); ++step; }
+        else if (step == 2 && t > 6) { Check(fixed(expect), "Ctrl+F9 applies them again"); Check(r.Shot("3_hidden.bmp") == 0, "Ctrl+F10 hides the counter"); PressHotkey(2);
+            Check(LimitBits() == (unknown ? Bits(1.0f / 30) : mod ? Bits(1.0f / 75) : 0x3c888889), unknown ? "a limit set by another mod is left alone" : "Ctrl+F6 raises the FPS limit");
+            Check(!mod || unknown || GetPrivateProfileIntA("CoreUnpin", "FpsLimit", -1, ".\\core_unpin.ini") == 75, "FPS limit is saved");
+            for (int i = 0; i < 6; ++i) PressHotkey(6);
+            ++step; }
+        else if (step == 3 && t > 7) { Check(LimitBits() == (unknown ? Bits(1.0f / 30) : 0x3c888889), "FPS limit cycles back to the original number"); r.Idle(); HR(r.chain->ResizeBuffers(3, W, H, DXGI_FORMAT_R10G10B10A2_UNORM, 0)); puts("ok   ResizeBuffers to 10-bit"); Sleep(150); ++step; }
         else if (step == 4 && t > 9) { Check((r.Shot("4_10bit_spike.bmp") > 200) == mod, "counter survives a format change"); PressHotkey(3); for (int i = 0; i < 12; ++i) PressHotkey(5); ++step; }
         else if (step == 5 && t > 10) {
             r.Shot("5_menu_sharp.bmp");
